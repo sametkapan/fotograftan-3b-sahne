@@ -74,6 +74,30 @@ COLMAP pozlarıyla default ve MCMC, 1k / 3k / 7k / 15k / 30k. adımlarda hem eğ
 
 Bu analize göre uygulamanın varsayılanı **MCMC, 15.000 adım** seçildi.
 
+### 4) Poz kaynağı karşılaştırması: VGGT, COLMAP, LoopMap
+
+Aynı 40 fotoğraf ve aynı eğitim ayarıyla üç poz kaynağı kıyaslandı (`scripts/loopmap_kiyas.py`, sonuçlar `sonuclar/kendi_cekim/loopmap_sonuclar.csv`).
+
+**Ayarlar:** MCMC, 15.000 adım, `pose_opt` kapalı, seed 42. 35 eğitim, 5 test fotoğrafı.
+
+**LoopMap pozları:** [FeedForward-for-LichtFeld-Studio](https://github.com/Draftmode25/FeedForward-for-LichtFeld-Studio) ile ayrı bir ortamda üretildi. Bu depo LoopMap'in kodunu, ağırlıklarını ya da çıktılarını içermez.
+
+| Yöntem | Poz süresi | Poz bulunan kare | Başlangıç noktası | PSNR | SSIM | LPIPS |
+|---|---|---|---|---|---|---|
+| VGGT | 87 sn | 40/40 | 100.000 | 17,65 | 0,392 | 0,522 |
+| COLMAP | 1077 sn | 40/40 | 32.047 | **20,12** | **0,677** | 0,241 |
+| LoopMap | 68 sn | 40/40 | 100.000 | 19,47 | 0,591 | **0,236** |
+
+- **LoopMap COLMAP'e çok yaklaşıyor.** PSNR'da 0,65 dB geride, LPIPS'te ise neredeyse eşit. Pozları COLMAP'ten yaklaşık 16 kat hızlı çıkarıyor.
+- **VGGT'ye göre büyük fark var.** PSNR +1,8 dB.
+- **Poz süreleri farklı koşullarda ölçüldü:**
+  - LoopMap: Windows, ekran kartı
+  - VGGT: WSL, ekran kartı
+  - COLMAP: WSL, işlemci (6 iş parçacığı)
+
+  Model yükleme süreleri dahil.
+- **Test kümesi küçük:** 5 fotoğraf; küçük farklar dikkatle yorumlanmalı.
+
 ## Klasör yapısı
 
 Bu depo `~/proje3d` klasörünün kendisidir. Betikler yolları `~/proje3d` altında arar.
@@ -197,6 +221,8 @@ Kontroller:
 
 Bu depodaki kod [MIT lisansı](LICENSE) ile açıktır. Kullanılan araçların kendi lisansları geçerlidir: gsplat, VGGT, COLMAP, Spark ve Mip-NeRF 360 veri seti. Bu depo onların kodunu ya da ağırlıklarını içermez, yalnızca bizim değişikliklerimizi diff olarak içerir.
 
+LoopMap ve çıktıları yalnızca ticari olmayan araştırma amaçlı kullanılabilir. Karşılaştırmada FeedForward (J. Trapani, GPL-3.0), LoopMap (arXiv:2612.10865), VGGT-Ω ve DINOv3 kullanılmıştır.
+
 ## Kaynaklar
 
 - Kerbl vd., *3D Gaussian Splatting for Real-Time Radiance Field Rendering*, SIGGRAPH 2023.
@@ -206,3 +232,5 @@ Bu depodaki kod [MIT lisansı](LICENSE) ile açıktır. Kullanılan araçların 
 - Barron vd., *Mip-NeRF 360*, CVPR 2022 (veri seti).
 - Kheradmand vd., *3D Gaussian Splatting as Markov Chain Monte Carlo*, NeurIPS 2024 (MCMC stratejisi).
 - Spark (World Labs), tarayıcıda 3DGS çizimi. https://sparkjs.dev
+- *Structure-from-Motion by Looping a Feedforward Transformer* (LoopMap), arXiv:2612.10865, 2026.
+- J. Trapani, FeedForward for LichtFeld Studio. https://github.com/Draftmode25/FeedForward-for-LichtFeld-Studio

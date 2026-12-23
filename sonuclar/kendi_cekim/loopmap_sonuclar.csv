@@ -1,0 +1,4 @@
+yontem,poz_sure_sn,poz_bulunan_kare,baslangic_nokta,egitim_sure_sn,num_gs,psnr,ssim,lpips,not
+vggt,86.7,40/40,100000,369,1000000,17.65,0.392,0.522,"WSL, GPU (model yukleme dahil)"
+colmap,1076.9,40/40,32047,330,1000000,20.12,0.677,0.241,"WSL, CPU 6 is parcacigi"
+loopmap,67.9,40/40,100000,346,1000000,19.47,0.591,0.236,"Windows'ta, baska ortamda olculdu (model yukleme dahil)"
