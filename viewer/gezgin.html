@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3DGS Gezgin — .ply görüntüleyici</title>
+<style>
+  :root {
+    --bg: #15171a; --panel: rgba(16,18,21,.78); --ink: #eef0f2; --muted: #9aa3ad;
+    --accent: #ffcf3f; --line: rgba(255,255,255,.14);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  .panel { position: fixed; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; backdrop-filter: blur(6px); }
+  kbd { display: inline-block; min-width: 1.7em; padding: 0 .4em; border: 1px solid var(--line);
+    border-bottom-width: 2px; border-radius: 5px; text-align: center; font: 12px/1.6 ui-monospace, Consolas, monospace;
+    color: var(--ink); background: rgba(255,255,255,.06); }
+
+  /* Nişangah */
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px;
+    pointer-events: none; display: none; }
+
+  /* Yakınlaştırma göstergesi: alt orta */
+  #zoom { left: 50%; bottom: 18px; transform: translateX(-50%); padding: 8px 14px 9px; width: 300px;
+    display: none; transition: opacity .2s; }
+  #zoom.bir { opacity: .45; }
+  #zoom .ust { display: flex; justify-content: space-between; align-items: baseline; }
+  #zoom .deger { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--accent); }
+  #zoom.bir .deger { color: var(--ink); }
+  #zoom .ipucu { color: var(--muted); font-size: 12px; }
+  #zoom .ray { position: relative; height: 22px; margin-top: 4px; }
+  #zoom .ray::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: var(--line); }
+  #zoom .tik { position: absolute; top: 3px; width: 1px; height: 10px; background: var(--muted); }
+  #zoom .tik.bir { width: 2px; height: 12px; top: 2px; background: var(--ink); }
+  #zoom .etiket { position: absolute; top: 12px; transform: translateX(-50%); font-size: 10px; color: var(--muted); }
+  #zoom .imlec { position: absolute; top: 1px; width: 10px; height: 14px; margin-left: -5px; border-radius: 3px;
+    background: var(--accent); box-shadow: 0 0 0 2px rgba(0,0,0,.5); transition: left .08s; }
+
+  /* Bilgi: sol üst */
+  #bilgi { left: 14px; top: 14px; padding: 9px 12px; min-width: 220px; display: none; font-size: 13px; }
+  #bilgi b { font-weight: 600; }
+  #bilgi .sat { display: flex; justify-content: space-between; gap: 14px; color: var(--muted); }
+  #bilgi .sat span:last-child { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  /* Yardım: sağ üst */
+  #yardim { right: 14px; top: 14px; padding: 10px 14px; display: none; font-size: 13px; }
+  #yardim table { border-collapse: collapse; }
+  #yardim td { padding: 2px 6px; vertical-align: middle; }
+  #yardim td:first-child { text-align: right; white-space: nowrap; }
+  #yardim h3 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+
+  /* Açılış ve duraklatma ekranları */
+  .ortu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #acilis { background: var(--bg); }
+  #acilis .kutu { width: min(560px, 90vw); padding: 34px; border: 2px dashed var(--line); border-radius: 16px;
+    text-align: center; }
+  #acilis.surukle .kutu { border-color: var(--accent); background: rgba(255,207,63,.06); }
+  #acilis h1 { margin: 0 0 6px; font-size: 22px; }
+  #acilis p { margin: 6px 0; color: var(--muted); }
+  button { font: inherit; color: #15171a; background: var(--accent); border: 0; border-radius: 8px;
+    padding: 9px 18px; font-weight: 650; cursor: pointer; margin-top: 12px; }
+  button.ikincil { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+  #durak { background: rgba(10,11,13,.45); display: none; cursor: pointer; }
+  #durak .kutu { padding: 16px 22px; text-align: center; }
+  #durak .kutu div { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  #yukleniyor { display: none; background: rgba(10,11,13,.6); }
+  #yukleniyor .kutu { padding: 18px 26px; text-align: center; }
+  #hata { color: #ff8a80; margin-top: 10px; white-space: pre-wrap; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+    "@sparkjsdev/spark": "https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@2.4.0/dist/spark.module.js"
+  }
+}
+</script>
+</head>
+<body>
+
+<svg id="crosshair" viewBox="0 0 28 28" aria-hidden="true">
+  <g stroke="#000" stroke-opacity=".7" stroke-width="4" stroke-linecap="round">
+    <path d="M14 3v7M14 18v7M3 14h7M18 14h7"/></g>
+  <g stroke="#fff" stroke-width="2" stroke-linecap="round">
+    <path d="M14 3v7M14 18v7M3 14h7M18 14h7"/></g>
+  <circle cx="14" cy="14" r="1.6" fill="#ffcf3f" stroke="#000" stroke-opacity=".7" stroke-width=".8"/>
+</svg>
+
+<div id="zoom" class="panel bir">
+  <div class="ust"><span class="deger" id="zoomDeger">1,0×</span><span class="ipucu">Tekerleğe bas veya <kbd>1</kbd> → 1×</span></div>
+  <div class="ray" id="zoomRay"><div class="imlec" id="zoomImlec"></div></div>
+</div>
+
+<div id="bilgi" class="panel">
+  <div><b id="dosyaAdi">—</b></div>
+  <div class="sat"><span>Gaussian</span><span id="gsSayisi">—</span></div>
+  <div class="sat"><span>Yukarı ekseni</span><span id="yukariEks">+Z</span></div>
+  <div class="sat"><span>Hız</span><span id="hizDeger">—</span></div>
+  <div class="sat"><span>FPS</span><span id="fps">—</span></div>
+  <div class="sat"><span>Kontroller</span><span><kbd>H</kbd></span></div>
+</div>
+
+<div id="yardim" class="panel">
+  <h3>Kontroller <span style="font-weight:400">(<kbd>H</kbd> gizle/göster)</span></h3>
+  <table>
+    <tr><td>Fare</td><td>Bakış yönü (nişangah)</td></tr>
+    <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>Nişangaha doğru ileri / geri</td></tr>
+    <tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>Sola / sağa kay</td></tr>
+    <tr><td><kbd>Space</kbd> <kbd>C</kbd></td><td>Yukarı / aşağı</td></tr>
+    <tr><td><kbd>Shift</kbd></td><td>Basılıyken 4 kat hızlı</td></tr>
+    <tr><td>Tekerlek</td><td>Yakınlaştır / uzaklaştır</td></tr>
+    <tr><td>Tekerleğe bas, <kbd>1</kbd></td><td>Yakınlaştırmayı 1×'e al</td></tr>
+    <tr><td><kbd>R</kbd></td><td>Başlangıç konumuna dön</td></tr>
+    <tr><td><kbd>U</kbd></td><td>Sahne ters/yan görünüyorsa yukarı eksenini değiştir</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Fareyi serbest bırak</td></tr>
+    <tr><td>Yeni dosya</td><td>Pencereye sürükleyip bırak</td></tr>
+  </table>
+</div>
+
+<div id="acilis" class="ortu">
+  <div class="kutu">
+    <h1>3DGS Gezgin</h1>
+    <p>Bir Gaussian Splatting <b>.ply</b> dosyasını buraya sürükleyip bırakın</p>
+    <p>ya da</p>
+    <button id="dosyaSec">Dosya seç</button>
+    <input type="file" id="dosyaGirdi" accept=".ply,.splat,.spz,.ksplat" hidden>
+    <p style="margin-top:18px;font-size:12px">Dosya bilgisayarınızdan çıkmaz; tarayıcıda açılır. İlk açılışta çizim kütüphanesi internetten yüklenir.</p>
+    <div id="hata"></div>
+  </div>
+</div>
+
+<div id="durak" class="ortu">
+  <div class="kutu panel" style="position:static">
+    <b>Gezinmek için tıklayın</b>
+    <div>Fare bakış yönünü kontrol eder · <kbd>Esc</kbd> ile çıkılır</div>
+  </div>
+</div>
+
+<div id="yukleniyor" class="ortu">
+  <div class="kutu panel" style="position:static"><b id="yukMetin">Yükleniyor…</b></div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
+
+// ---------- Kurulum ----------
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x15171a);
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const TEMEL_FOV = 60;                       // 1× yakınlaştırmadaki dikey görüş açısı (derece)
+const camera = new THREE.PerspectiveCamera(TEMEL_FOV, window.innerWidth / window.innerHeight, 0.001, 1000);
+camera.rotation.order = "YXZ";              // önce sapma (yaw), sonra yunuslama (pitch): FPS kamerası
+scene.add(new SparkRenderer({ renderer }));
+
+// Sahne bir grubun içinde: grubu döndürerek dosyanın "yukarı" eksenini ekranın yukarısına getiriyoruz.
+// gsplat çıktısında (normalize edilmiş dünya) yukarı genelde +Z'dir.
+const dunya = new THREE.Group();
+scene.add(dunya);
+const EKSENLER = [
+  ["+Z", new THREE.Vector3(0, 0, 1)], ["−Z", new THREE.Vector3(0, 0, -1)],
+  ["−Y", new THREE.Vector3(0, -1, 0)], ["+Y", new THREE.Vector3(0, 1, 0)],
+  ["+X", new THREE.Vector3(1, 0, 0)], ["−X", new THREE.Vector3(-1, 0, 0)],
+];
+let eksenNo = 0;
+
+let mesh = null;
+const GOMULU = window.self !== window.top;   // uygulamanın içinde (iframe) mi açıldı?
+const durum = {
+  yaw: 0, pitch: 0, zoom: 1,
+  temelHiz: 1,            // birim/saniye, sahne boyutundan hesaplanır
+  merkezYerel: new THREE.Vector3(), yaricap: 1,
+  baslangic: { konum: new THREE.Vector3(), yaw: 0, pitch: 0 },
+  hiz: new THREE.Vector3(), // yumuşatılmış hız vektörü
+};
+const tuslar = new Set();
+const $ = (id) => document.getElementById(id);
+const sayiTR = (x, d = 1) => x.toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+// ---------- Dosya yükleme ----------
+// Dosya seçme / sürükle-bırak ile açma
+async function dosyaAc(file) {
+  if (!file) return;
+  await sahneAc(file.name, async () => {
+    $("yukMetin").textContent = `Okunuyor: ${file.name} (${sayiTR(file.size / 1048576, 0)} MB)…`;
+    return file.arrayBuffer();
+  });
+}
+
+// Adresten açma: gezgin.html?ply=/isler/.../sahne.ply (uygulama bu yolu kullanır)
+async function adrestenAc(url) {
+  const ad = decodeURIComponent(url.split("/").pop().split("?")[0]) || "sahne.ply";
+  await sahneAc(ad, async () => {
+    const yanit = await fetch(url);
+    if (!yanit.ok) throw new Error(`Sunucu ${yanit.status} döndü (${url})`);
+    const toplam = Number(yanit.headers.get("content-length")) || 0;
+    const okuyucu = yanit.body.getReader();
+    const parcalar = []; let alinan = 0;
+    for (;;) {
+      const { done, value } = await okuyucu.read();
+      if (done) break;
+      parcalar.push(value); alinan += value.length;
+      $("yukMetin").textContent = `İndiriliyor: ${ad} — ${sayiTR(alinan / 1048576, 0)}`
+        + (toplam ? ` / ${sayiTR(toplam / 1048576, 0)} MB (%${Math.round(100 * alinan / toplam)})` : " MB");
+    }
+    const bytes = new Uint8Array(alinan); let k = 0;
+    for (const p of parcalar) { bytes.set(p, k); k += p.length; }
+    return bytes;
+  });
+}
+
+async function sahneAc(ad, baytlariGetir) {
+  $("hata").textContent = "";
+  $("yukleniyor").style.display = "flex";
+  try {
+    const bytes = await baytlariGetir();
+    $("yukMetin").textContent = "Gaussian'lar hazırlanıyor…";
+    const yeni = new SplatMesh({ fileBytes: bytes, fileName: ad });
+    await yeni.initialized;
+    if (mesh) { dunya.remove(mesh); mesh.dispose(); }
+    mesh = yeni;
+    dunya.add(mesh);
+    $("dosyaAdi").textContent = ad;
+    $("gsSayisi").textContent = gsSayisi().toLocaleString("tr-TR");
+    sahneOlc();
+    eksenUygula(0);
+    $("acilis").style.display = "none";
+    ["crosshair", "zoom", "bilgi"].forEach((id) => $(id).style.display = "block");
+    if (!GOMULU) $("yardim").style.display = "block";   // uygulama içindeyken yer dar: H ile açılır
+    if (document.pointerLockElement !== renderer.domElement) $("durak").style.display = "flex";
+  } catch (e) {
+    console.error(e);
+    $("acilis").style.display = "flex";
+    $("hata").textContent = "Dosya açılamadı: " + (e && e.message ? e.message : e);
+  } finally {
+    $("yukleniyor").style.display = "none";
+  }
+}
+
+const gsSayisi = () => (mesh.splats ?? mesh.packedSplats ?? mesh.extSplats).getNumSplats();
+
+// Sahnenin merkezini ve boyutunu, uç değerlere (floater'lara) dayanıklı biçimde tahmin et:
+// merkez = koordinatların medyanı, yarıçap = merkeze uzaklıkların %60'lık dilimi.
+function sahneOlc() {
+  const n = gsSayisi();
+  const adim = Math.max(1, Math.floor(n / 200000));
+  const xs = [], ys = [], zs = [];
+  mesh.forEachSplat((i, c) => { if (i % adim === 0) { xs.push(c.x); ys.push(c.y); zs.push(c.z); } });
+  const med = (a) => { const b = Float32Array.from(a).sort(); return b[b.length >> 1]; };
+  durum.merkezYerel.set(med(xs), med(ys), med(zs));
+  const d = xs.map((_, k) => Math.hypot(xs[k] - durum.merkezYerel.x, ys[k] - durum.merkezYerel.y, zs[k] - durum.merkezYerel.z));
+  const ds = Float32Array.from(d).sort();
+  durum.yaricap = Math.max(ds[Math.floor(ds.length * 0.6)], 1e-3);
+}
+
+function eksenUygula(no) {
+  eksenNo = no;
+  dunya.quaternion.setFromUnitVectors(EKSENLER[no][1], new THREE.Vector3(0, 1, 0));
+  dunya.updateMatrixWorld(true);
+  $("yukariEks").textContent = EKSENLER[no][0];
+  baslangicHesapla();
+  baslangicaDon();
+}
+
+// Başlangıç: sahne merkezine 30° yukarıdan, yarıçapın 2,2 katı uzaklıktan bak.
+function baslangicHesapla() {
+  const merkez = durum.merkezYerel.clone().applyMatrix4(dunya.matrixWorld);
+  const r = durum.yaricap * 2.2;
+  const yukseklik = Math.sin(THREE.MathUtils.degToRad(30));
+  const konum = merkez.clone().add(new THREE.Vector3(0, yukseklik * r, Math.cos(THREE.MathUtils.degToRad(30)) * r));
+  const yon = merkez.clone().sub(konum).normalize();
+  durum.baslangic.konum.copy(konum);
+  durum.baslangic.yaw = Math.atan2(-yon.x, -yon.z);
+  durum.baslangic.pitch = Math.asin(yon.y);
+  durum.temelHiz = durum.yaricap * 0.6;      // birim/saniye
+  camera.near = durum.yaricap * 0.002;
+  camera.far = durum.yaricap * 400;
+  camera.updateProjectionMatrix();
+}
+function baslangicaDon() {
+  camera.position.copy(durum.baslangic.konum);
+  durum.yaw = durum.baslangic.yaw; durum.pitch = durum.baslangic.pitch;
+  durum.hiz.set(0, 0, 0);
+  zoomAyarla(1);
+}
+
+// ---------- Yakınlaştırma ----------
+const ZOOM_MIN = 0.5, ZOOM_MAX = 10;
+const ZOOM_TIKLER = [0.5, 1, 2, 4, 10];
+const logKonum = (z) => (Math.log(z) - Math.log(ZOOM_MIN)) / (Math.log(ZOOM_MAX) - Math.log(ZOOM_MIN)) * 100;
+for (const t of ZOOM_TIKLER) {
+  const tik = document.createElement("div");
+  tik.className = "tik" + (t === 1 ? " bir" : "");
+  tik.style.left = logKonum(t) + "%";
+  const et = document.createElement("div");
+  et.className = "etiket"; et.style.left = logKonum(t) + "%";
+  et.textContent = sayiTR(t, t < 1 ? 1 : 0) + "×";
+  $("zoomRay").append(tik, et);
+}
+function zoomAyarla(z) {
+  durum.zoom = THREE.MathUtils.clamp(z, ZOOM_MIN, ZOOM_MAX);
+  // Görüş açısını daraltarak büyütme: tan(fov/2) zoom ile ters orantılı
+  const yarim = Math.atan(Math.tan(THREE.MathUtils.degToRad(TEMEL_FOV / 2)) / durum.zoom);
+  camera.fov = THREE.MathUtils.radToDeg(2 * yarim);
+  camera.updateProjectionMatrix();
+  $("zoomDeger").textContent = sayiTR(durum.zoom, 1) + "×";
+  $("zoomImlec").style.left = logKonum(durum.zoom) + "%";
+  $("zoom").classList.toggle("bir", Math.abs(durum.zoom - 1) < 1e-6);
+}
+window.addEventListener("wheel", (e) => {
+  if (!mesh) return;
+  e.preventDefault();
+  const eski = durum.zoom;
+  let yeni = eski * Math.pow(1.12, -Math.sign(e.deltaY));
+  // 1×'in üzerinden geçerken tam 1×'te bir kez dur: geri dönmeyi kolaylaştırır
+  if ((eski < 1 && yeni > 1) || (eski > 1 && yeni < 1)) yeni = 1;
+  zoomAyarla(yeni);
+}, { passive: false });
+
+// ---------- Fare ve klavye ----------
+const kilitli = () => document.pointerLockElement === renderer.domElement;
+function kilitle() { if (mesh && !kilitli()) renderer.domElement.requestPointerLock(); }
+$("durak").addEventListener("click", kilitle);
+renderer.domElement.addEventListener("click", kilitle);
+document.addEventListener("pointerlockchange", () => {
+  $("durak").style.display = (kilitli() || !mesh) ? "none" : "flex";
+  if (!kilitli()) tuslar.clear();
+});
+
+window.addEventListener("mousemove", (e) => {
+  if (!kilitli()) return;
+  const hassasiyet = 0.0022 / durum.zoom;    // yakınlaştıkça fare daha hassas değil, daha sakin
+  durum.yaw -= e.movementX * hassasiyet;
+  durum.pitch -= e.movementY * hassasiyet;
+  const sinir = THREE.MathUtils.degToRad(89);
+  durum.pitch = THREE.MathUtils.clamp(durum.pitch, -sinir, sinir);
+});
+window.addEventListener("mousedown", (e) => {
+  if (e.button === 1) { e.preventDefault(); zoomAyarla(1); }   // tekerleğe basma
+});
+window.addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
+
+window.addEventListener("keydown", (e) => {
+  if (!mesh) return;
+  const k = e.code;
+  if (["KeyW", "KeyA", "KeyS", "KeyD", "Space", "KeyC", "ShiftLeft", "ShiftRight"].includes(k)) {
+    tuslar.add(k); e.preventDefault();
+  } else if (k === "Digit1" || k === "Numpad1") zoomAyarla(1);
+  else if (k === "KeyR") baslangicaDon();
+  else if (k === "KeyU") eksenUygula((eksenNo + 1) % EKSENLER.length);
+  else if (k === "KeyH") { const y = $("yardim"); y.style.display = getComputedStyle(y).display === "none" ? "block" : "none"; }
+});
+window.addEventListener("keyup", (e) => tuslar.delete(e.code));
+window.addEventListener("blur", () => tuslar.clear());
+
+// Sürükle-bırak
+for (const ev of ["dragenter", "dragover"]) window.addEventListener(ev, (e) => { e.preventDefault(); $("acilis").classList.add("surukle"); });
+window.addEventListener("dragleave", (e) => { if (e.target === document.documentElement || e.clientX <= 0) $("acilis").classList.remove("surukle"); });
+window.addEventListener("drop", (e) => {
+  e.preventDefault(); $("acilis").classList.remove("surukle");
+  const f = e.dataTransfer.files[0];
+  if (f) dosyaAc(f);
+});
+$("dosyaSec").addEventListener("click", () => $("dosyaGirdi").click());
+$("dosyaGirdi").addEventListener("change", (e) => dosyaAc(e.target.files[0]));
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------- Hareket döngüsü ----------
+const ileri = new THREE.Vector3(), sag = new THREE.Vector3(), YUKARI = new THREE.Vector3(0, 1, 0);
+const hedef = new THREE.Vector3();
+let oncekiZaman = performance.now(), kareSay = 0, fpsZaman = oncekiZaman;
+
+function adim(simdi) {
+  const dt = Math.min((simdi - oncekiZaman) / 1000, 0.1);
+  oncekiZaman = simdi;
+
+  camera.rotation.set(durum.pitch, durum.yaw, 0);
+  camera.getWorldDirection(ileri);                 // nişangahın baktığı yön (yukarı-aşağı dahil)
+  sag.crossVectors(ileri, YUKARI).normalize();
+
+  const hizli = tuslar.has("ShiftLeft") || tuslar.has("ShiftRight");
+  const v = durum.temelHiz * (hizli ? 4 : 1);
+  hedef.set(0, 0, 0);
+  if (tuslar.has("KeyW")) hedef.add(ileri);
+  if (tuslar.has("KeyS")) hedef.sub(ileri);
+  if (tuslar.has("KeyD")) hedef.add(sag);
+  if (tuslar.has("KeyA")) hedef.sub(sag);
+  if (tuslar.has("Space")) hedef.add(YUKARI);
+  if (tuslar.has("KeyC")) hedef.sub(YUKARI);
+  if (hedef.lengthSq() > 0) hedef.normalize().multiplyScalar(v);
+  // Ani başlayıp durmamak için hıza yumuşak geçiş (yaklaşık 0,1 sn)
+  durum.hiz.lerp(hedef, 1 - Math.exp(-dt / 0.1));
+  camera.position.addScaledVector(durum.hiz, dt);
+
+  renderer.render(scene, camera);
+
+  kareSay++;
+  if (simdi - fpsZaman > 500) {
+    $("fps").textContent = Math.round(kareSay * 1000 / (simdi - fpsZaman));
+    $("hizDeger").textContent = (hizli ? "hızlı" : "normal");
+    kareSay = 0; fpsZaman = simdi;
+  }
+}
+renderer.setAnimationLoop(adim);
+
+// Adreste ?ply=... varsa sahneyi doğrudan aç
+const plyAdresi = new URLSearchParams(location.search).get("ply");
+if (plyAdresi) adrestenAc(plyAdresi);
+
+// Test ve hata ayıklama için dışarıdan erişim
+window.gezgin = { THREE, camera, durum, dosyaAc, adrestenAc, zoomAyarla, eksenUygula, baslangicaDon, tuslar, get mesh() { return mesh; } };
+</script>
+</body>
+</html>

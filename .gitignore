@@ -1,0 +1,17 @@
+# Bu depo ~/proje3d klasörünün kendisidir. Veri setleri, model ağırlıkları,
+# eğitim çıktıları, kendi fotoğraflarımız ve .ply dosyaları büyük ya da kişisel
+# olduğu için depoya girmez. Varsayılan olarak her şey dışarıda; sadece
+# aşağıda "!" ile açılanlar depoya girer.
+/*
+!/README.md
+!/.gitignore
+!/scripts/
+!/viewer/
+!/patches/
+!/envs/
+!/sonuclar/
+
+__pycache__/
+*.pyc
+*.ply
+*.log

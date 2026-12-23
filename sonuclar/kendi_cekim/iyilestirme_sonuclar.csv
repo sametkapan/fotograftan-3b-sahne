@@ -1,0 +1,7 @@
+ayar,poz,strateji,adim,pose_opt,son_isleme,durum,psnr,ssim,lpips,num_gs,sure_sn
+A_temel_15k,vggt,default,15000,True,,tamam,15.114,0.3152,0.5473,1413154,459
+B_30k,vggt,default,30000,True,,tamam,14.607,0.2849,0.5337,2035644,1212
+C_30k_poseoptsuz,vggt,default,30000,False,,tamam,15.054,0.2919,0.5489,1615959,976
+D_mcmc_30k,vggt,mcmc,30000,True,,tamam,17.146,0.3385,0.4126,1000000,875
+E_mcmc_30k_bilgrid,vggt,mcmc,30000,True,bilateral_grid,tamam,15.737,0.3316,0.4554,1000000,1360
+F_colmap_mcmc_30k,colmap,mcmc,30000,True,,tamam,19.678,0.646,0.2258,1000000,786
