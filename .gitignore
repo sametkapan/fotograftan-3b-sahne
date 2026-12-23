@@ -4,6 +4,7 @@
 # aşağıda "!" ile açılanlar depoya girer.
 /*
 !/README.md
+!/LICENSE
 !/.gitignore
 !/scripts/
 !/viewer/

@@ -81,6 +81,7 @@ Bu depo `~/proje3d` klasörünün kendisidir. Betikler yolları `~/proje3d` alt�
 ```
 proje3d/
 ├── README.md
+├── LICENSE
 ├── scripts/
 │   ├── deney.py              # ana deney: N × {oracle, vggt, vggt_ba, colmap}, sabit test kümesi
 │   ├── poz_degerlendir.py    # poz hatalarının oracle'a göre ölçümü ve kuşbakışı çizimler
@@ -89,7 +90,8 @@ proje3d/
 │   ├── uygulama.py           # Gradio arayüzü: fotoğraf yükle → VGGT → gsplat → gezgin
 │   ├── iyilestirme.py        # kendi çekim üzerinde A–F ayar karşılaştırması
 │   ├── poz_kendi.py          # kendi çekimde VGGT ile COLMAP pozlarının karşılaştırması
-│   └── overfit.py            # adım sayısı × strateji overfitting analizi, adlandırılmış .ply'ler
+│   ├── overfit.py            # adım sayısı × strateji overfitting analizi, adlandırılmış .ply'ler
+│   └── loopmap_kiyas.py      # kendi çekimde VGGT, COLMAP ve LoopMap pozlarının karşılaştırması
 ├── viewer/gezgin.html        # nişangahlı, fareyle yön verilen 3DGS görüntüleyici
 ├── patches/                  # gsplat ve VGGT kodunda yaptığımız değişiklikler (git diff)
 ├── envs/                     # conda ortamlarının tam listesi
@@ -127,10 +129,15 @@ Ortamların tam paket listeleri `envs/*.yml` dosyalarında.
    ```bash
    for e in gs vggt colmap app; do conda env create -f envs/$e.yml; done
    ```
+   `envs/*.yml` dosyaları kullandığımız paket sürümlerinin tam kaydıdır. Bazı paketler PyPI'da yok, git'ten kuruldu:
+   - `gs` ortamında: `fused-ssim`, `fused-bilagrid` (gsplat `examples/requirements.txt` dosyasından)
+   - `vggt` ortamında: `lightglue`
+
+   Bu satırlar `conda env create` sırasında hata verirse silinip ilgili paketler kendi depolarından kurulmalı. gsplat'in `examples/requirements.txt` dosyası torch'u eski bir sürüme sabitlediği için biz torch satırlarını çıkarıp kurduk.
 3. **Kaynak kodlar:** `repos/` altına klonlanır ve değişikliklerimiz uygulanır. Kullandığımız commit'ler `patches/SURUMLER.txt` dosyasında.
    ```bash
    mkdir -p repos && cd repos
-   git clone https://github.com/nerfstudio-project/gsplat.git
+   git clone --recursive https://github.com/nerfstudio-project/gsplat.git
    git clone https://github.com/facebookresearch/vggt.git
    (cd gsplat && git checkout <SURUMLER.txt'teki commit> && git apply ../../patches/gsplat.patch)
    (cd vggt   && git checkout <SURUMLER.txt'teki commit> && git apply ../../patches/vggt.patch)
@@ -138,7 +145,8 @@ Ortamların tam paket listeleri `envs/*.yml` dosyalarında.
 4. **gsplat'i derlemek:** `gs` ortamında yapılır. RTX 50 serisi için `TORCH_CUDA_ARCH_LIST="12.0"`. Başka bir kart için kendi mimari numarası yazılır; örneğin RTX 30 serisi için `8.6`. Derleme yaklaşık 1,5 saat sürdü.
    ```bash
    conda activate gs && cd repos/gsplat
-   TORCH_CUDA_ARCH_LIST="12.0" pip install --no-build-isolation .
+   export TORCH_CUDA_ARCH_LIST="12.0"
+   MAX_JOBS=6 pip install --no-build-isolation -v .
    ```
    `envs/gs.yml` ve `envs/vggt.yml` dosyalarından gsplat ve vggt satırları çıkarıldı, çünkü ikisi de yukarıdaki gibi kaynaktan kurulur.
 5. **Veri:** Mip-NeRF 360 bonsai sahnesi `data/mipnerf360/bonsai` altına indirilir. VGGT-1B ağırlıkları ilk çalıştırmada Hugging Face'ten otomatik iner.
@@ -184,6 +192,10 @@ Kontroller:
 - **Test ölçütlerinin kapsamı:** Test fotoğrafları çekim rotası üzerinde. Rotadan uzak açılardaki kaliteyi, örneğin floater'ları, ölçütler göremiyor; gözle inceleme gerekiyor.
 - **LPIPS değerleri:** Kullanılan ağa ve çözünürlüğe bağlı olduğu için başka makalelerin değerleriyle doğrudan kıyaslanamaz.
 - **VGGT + BA:** Bellek sorunları nedeniyle ince izleme (fine tracking) kapatılıp sorgu noktası 2048'e indirildi; buna rağmen N ≥ 24'te tamamlanamadı.
+
+## Lisans
+
+Bu depodaki kod [MIT lisansı](LICENSE) ile açıktır. Kullanılan araçların kendi lisansları geçerlidir: gsplat, VGGT, COLMAP, Spark ve Mip-NeRF 360 veri seti. Bu depo onların kodunu ya da ağırlıklarını içermez, yalnızca bizim değişikliklerimizi diff olarak içerir.
 
 ## Kaynaklar
 
